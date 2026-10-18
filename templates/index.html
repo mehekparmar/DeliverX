@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DeliverX — Distributed Scheduler</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --red:       #E23744;
+      --orange:    #FF6B35;
+      --yellow:    #FFB830;
+      --green:     #1DB954;
+      --blue:      #3B82F6;
+      --dark:      #0F0F0F;
+      --surface:   #1A1A1A;
+      --surface2:  #242424;
+      --surface3:  #2E2E2E;
+      --border:    rgba(255,255,255,0.07);
+      --text:      #F5F5F5;
+      --muted:     #888;
+      --radius:    16px;
+    }
+
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--dark);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── NOISE TEXTURE OVERLAY ── */
+    body::before {
+      content:'';
+      position:fixed; inset:0; z-index:0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events:none;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: sticky; top:0; z-index:100;
+      background: rgba(15,15,15,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px;
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800; font-size: 1.5rem;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .logo-icon {
+      width:36px; height:36px; border-radius:10px;
+      background: linear-gradient(135deg, var(--red), var(--orange));
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.1rem;
+    }
+    .logo span { color: var(--red); }
+
+    .header-badge {
+      display:flex; align-items:center; gap:8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius:50px; padding: 6px 14px;
+      font-size:0.8rem; color: var(--muted);
+    }
+    .pulse-dot {
+      width:8px; height:8px; border-radius:50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; box-shadow:0 0 0 0 rgba(29,185,84,0.4); }
+      50% { opacity:0.8; box-shadow:0 0 0 6px rgba(29,185,84,0); }
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .main {
+      position: relative; z-index:1;
+      max-width: 1400px; margin: 0 auto;
+      padding: 32px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 380px;
+      grid-template-rows: auto auto 1fr;
+      gap: 20px;
+    }
+
+    /* ── STATS ROW ── */
+    .stats-row {
+      grid-column: 1 / -1;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex; align-items: center; gap: 16px;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .stat-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.15); }
+
+    .stat-icon {
+      width:48px; height:48px; border-radius:12px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.4rem; flex-shrink:0;
+    }
+    .stat-icon.red   { background: rgba(226,55,68,0.15); }
+    .stat-icon.green { background: rgba(29,185,84,0.15); }
+    .stat-icon.blue  { background: rgba(59,130,246,0.15); }
+    .stat-icon.orange{ background: rgba(255,107,53,0.15); }
+
+    .stat-info { flex:1; }
+    .stat-value {
+      font-family:'Syne',sans-serif;
+      font-size:1.8rem; font-weight:800;
+      line-height:1;
+    }
+    .stat-label { color:var(--muted); font-size:0.78rem; margin-top:4px; }
+
+    /* ── SECTION HEADERS ── */
+    .section-header {
+      display:flex; align-items:center; justify-content:space-between;
+      margin-bottom:16px;
+    }
+    .section-title {
+      font-family:'Syne',sans-serif;
+      font-size:1rem; font-weight:700;
+      display:flex; align-items:center; gap:8px;
+    }
+    .section-title .icon { font-size:1.1rem; }
+
+    /* ── PANEL BASE ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    /* ── ORDER PANEL ── */
+    .order-panel { grid-column:1; }
+
+    .order-form {
+      display: flex; flex-direction: column; gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .form-row { display:flex; gap:12px; }
+
+    select, input {
+      flex:1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 12px 16px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+      appearance: none;
+    }
+    select:focus, input:focus { border-color: var(--red); }
+
+    .btn {
+      padding: 13px 24px;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700; font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      display:flex; align-items:center; gap:8px;
+      justify-content:center;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--red), var(--orange));
+      color: white;
+      box-shadow: 0 4px 20px rgba(226,55,68,0.3);
+    }
+    .btn-primary:hover { transform:translateY(-2px); box-shadow:0 8px 30px rgba(226,55,68,0.4); }
+    .btn-primary:active { transform:translateY(0); }
+
+    .btn-ghost {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { border-color: rgba(255,255,255,0.2); background: var(--surface3); }
+
+    .btn-sm { padding: 7px 14px; font-size:0.78rem; border-radius:8px; }
+    .btn-danger { background: rgba(226,55,68,0.15); border:1px solid rgba(226,55,68,0.3); color:var(--red); }
+    .btn-danger:hover { background: rgba(226,55,68,0.25); }
+    .btn-success { background: rgba(29,185,84,0.15); border:1px solid rgba(29,185,84,0.3); color:var(--green); }
+    .btn-success:hover { background: rgba(29,185,84,0.25); }
+
+    /* ── ORDERS LIST ── */
+    .orders-list {
+      display:flex; flex-direction:column; gap:10px;
+      max-height: 420px; overflow-y:auto;
+    }
+    .orders-list::-webkit-scrollbar { width:4px; }
+    .orders-list::-webkit-scrollbar-track { background:transparent; }
+    .orders-list::-webkit-scrollbar-thumb { background:var(--surface3); border-radius:2px; }
+
+    .order-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display:flex; align-items:center; gap:14px;
+      animation: slideIn 0.3s ease;
+      transition: border-color 0.2s;
+    }
+    .order-card:hover { border-color: rgba(255,255,255,0.12); }
+
+    @keyframes slideIn {
+      from { opacity:0; transform:translateY(-8px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    .order-restaurant-icon {
+      width:40px; height:40px; border-radius:10px;
+      background: linear-gradient(135deg, var(--surface3), var(--surface2));
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.2rem; flex-shrink:0;
+    }
+    .order-info { flex:1; min-width:0; }
+    .order-name {
+      font-weight:600; font-size:0.88rem;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .order-meta { color:var(--muted); font-size:0.75rem; margin-top:2px; }
+    .order-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+
+    .priority-badge {
+      font-size:0.68rem; font-weight:600; border-radius:6px;
+      padding: 3px 8px; text-transform:uppercase; letter-spacing:0.5px;
+    }
+    .priority-HIGH   { background:rgba(226,55,68,0.2);  color:var(--red); }
+    .priority-MEDIUM { background:rgba(255,184,48,0.2); color:var(--yellow); }
+    .priority-LOW    { background:rgba(59,130,246,0.2); color:var(--blue); }
+
+    .status-badge {
+      font-size:0.72rem; border-radius:6px; padding:3px 8px;
+    }
+    .status-Assigned    { background:rgba(29,185,84,0.15); color:var(--green); }
+    .status-Pending     { background:rgba(255,184,48,0.15); color:var(--yellow); }
+    .status-Reassigning { background:rgba(255,107,53,0.15); color:var(--orange); }
+    .status-Delivered   { background:rgba(136,136,136,0.15); color:var(--muted); }
+
+    /* ── WORKERS PANEL ── */
+    .workers-panel { grid-column:2; }
+
+    .worker-cards { display:flex; flex-direction:column; gap:14px; }
+
+    .worker-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      transition: all 0.3s;
+    }
+    .worker-card.alive  { border-color: rgba(29,185,84,0.2); }
+    .worker-card.dead   { border-color: rgba(226,55,68,0.2); opacity:0.7; }
+
+    .worker-header {
+      display:flex; align-items:center; gap:12px;
+      margin-bottom:14px;
+    }
+    .worker-avatar {
+      width:46px; height:46px; border-radius:12px;
+      background: var(--surface3);
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.5rem;
+    }
+    .worker-name { font-family:'Syne',sans-serif; font-weight:700; font-size:0.95rem; }
+    .worker-zone { color:var(--muted); font-size:0.78rem; margin-top:2px; }
+
+    .worker-status {
+      margin-left:auto;
+      display:flex; align-items:center; gap:6px;
+      font-size:0.78rem; font-weight:600;
+    }
+    .status-dot { width:8px; height:8px; border-radius:50%; }
+    .status-dot.alive { background:var(--green); animation:pulse 2s infinite; }
+    .status-dot.dead  { background:var(--red); }
+
+    .worker-metrics {
+      display:grid; grid-template-columns:1fr 1fr 1fr;
+      gap:8px; margin-bottom:14px;
+    }
+    .metric {
+      background: var(--surface3);
+      border-radius:10px; padding:10px 12px; text-align:center;
+    }
+    .metric-value { font-family:'Syne',sans-serif; font-weight:700; font-size:1rem; }
+    .metric-label { color:var(--muted); font-size:0.68rem; margin-top:2px; }
+
+    .worker-load-bar {
+      height:6px; background:var(--surface3);
+      border-radius:3px; overflow:hidden; margin-bottom:14px;
+    }
+    .worker-load-fill {
+      height:100%; border-radius:3px;
+      background: linear-gradient(90deg, var(--green), var(--yellow));
+      transition: width 0.5s ease;
+    }
+
+    .worker-actions { display:flex; gap:8px; }
+
+    /* ── ACTIVITY LOG ── */
+    .log-panel {
+      grid-column:3;
+      grid-row: 2 / 4;
+      display:flex; flex-direction:column;
+    }
+
+    .log-feed {
+      flex:1;
+      display:flex; flex-direction:column; gap:8px;
+      overflow-y:auto; max-height:680px;
+    }
+    .log-feed::-webkit-scrollbar { width:3px; }
+    .log-feed::-webkit-scrollbar-thumb { background:var(--surface3); }
+
+    .log-item {
+      background: var(--surface2);
+      border-left: 3px solid transparent;
+      border-radius: 0 10px 10px 0;
+      padding: 10px 14px;
+      animation: slideIn 0.3s ease;
+    }
+    .log-item.success { border-color: var(--green); }
+    .log-item.error   { border-color: var(--red); }
+    .log-item.warning { border-color: var(--yellow); }
+    .log-item.info    { border-color: var(--blue); }
+
+    .log-msg { font-size:0.82rem; line-height:1.4; }
+    .log-time { color:var(--muted); font-size:0.7rem; margin-top:4px; }
+
+    /* ── DC CONCEPTS BANNER ── */
+    .concepts-row {
+      grid-column: 1 / 3;
+    }
+    .concepts-grid {
+      display:grid; grid-template-columns: repeat(3,1fr); gap:12px;
+    }
+    .concept-chip {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display:flex; gap:12px; align-items:flex-start;
+    }
+    .concept-emoji { font-size:1.4rem; flex-shrink:0; }
+    .concept-title { font-family:'Syne',sans-serif; font-weight:700; font-size:0.85rem; }
+    .concept-desc  { color:var(--muted); font-size:0.75rem; margin-top:3px; line-height:1.4; }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      text-align:center; padding:32px 16px;
+      color:var(--muted);
+    }
+    .empty-state .emoji { font-size:2.5rem; margin-bottom:10px; }
+    .empty-state p { font-size:0.85rem; }
+
+    /* ── TOAST ── */
+    #toast {
+      position:fixed; bottom:32px; right:32px; z-index:999;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius:12px;
+      padding:14px 20px;
+      font-size:0.88rem;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      transform:translateY(80px); opacity:0;
+      transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+      max-width:320px;
+    }
+    #toast.show { transform:translateY(0); opacity:1; }
+
+    /* ── DEMO CONTROLS ── */
+    .demo-bar {
+      grid-column:1 / 3;
+      background: linear-gradient(135deg, rgba(226,55,68,0.08), rgba(255,107,53,0.08));
+      border: 1px solid rgba(226,55,68,0.2);
+      border-radius: var(--radius);
+      padding: 18px 24px;
+      display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+    }
+    .demo-label {
+      font-family:'Syne',sans-serif; font-weight:700;
+      font-size:0.85rem; color:var(--red);
+      display:flex; align-items:center; gap:8px;
+      flex-shrink:0;
+    }
+    .demo-actions { display:flex; gap:10px; flex-wrap:wrap; }
+
+    /* divider */
+    .divider { height:1px; background:var(--border); margin:16px 0; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🍔</div>
+    Deliver<span>X</span>
+  </div>
+  <div class="header-badge">
+    <div class="pulse-dot"></div>
+    Distributed Scheduler · Live
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- ── STATS ROW ── -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon red">📦</div>
+      <div class="stat-info">
+        <div class="stat-value" id="stat-orders">0</div>
+        <div class="stat-label">Total Orders</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">👷</div>
+      <div class="stat-info">
+        <div class="stat-value" id="stat-workers">3</div>
+        <div class="stat-label">Active Workers</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon blue">⏳</div>
+      <div class="stat-info">
+        <div class="stat-value" id="stat-pending">0</div>
+        <div class="stat-label">Pending Orders</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange">⚖️</div>
+      <div class="stat-info">
+        <div class="stat-value" id="stat-algo">LLW</div>
+        <div class="stat-label">Load Balance Algo</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DC CONCEPTS ── -->
+  <div class="concepts-row">
+    <div class="section-header">
+      <div class="section-title"><span class="icon">🧠</span> Distributed Computing Concepts in Action</div>
+    </div>
+    <div class="concepts-grid">
+      <div class="concept-chip">
+        <div class="concept-emoji">⚖️</div>
+        <div>
+          <div class="concept-title">Load Balancing</div>
+          <div class="concept-desc">Orders assigned to the worker with fewest active tasks — no single worker gets overwhelmed.</div>
+        </div>
+      </div>
+      <div class="concept-chip">
+        <div class="concept-emoji">💓</div>
+        <div>
+          <div class="concept-title">Heartbeat Monitoring</div>
+          <div class="concept-desc">Workers ping the scheduler every 3s. Silence for 12s = failure detected automatically.</div>
+        </div>
+      </div>
+      <div class="concept-chip">
+        <div class="concept-emoji">🔄</div>
+        <div>
+          <div class="concept-title">Fault Tolerance</div>
+          <div class="concept-desc">When a worker fails, all its orders are instantly reassigned to surviving workers.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DEMO CONTROLS ── -->
+  <div class="demo-bar">
+    <div class="demo-label">🎮 Demo Controls</div>
+    <div class="demo-actions">
+      <button class="btn btn-ghost btn-sm" onclick="simulateFailure(1)">💀 Fail Worker 1</button>
+      <button class="btn btn-ghost btn-sm" onclick="simulateFailure(2)">💀 Fail Worker 2</button>
+      <button class="btn btn-ghost btn-sm" onclick="simulateFailure(3)">💀 Fail Worker 3</button>
+      <button class="btn btn-success btn-sm" onclick="reviveAll()">💚 Revive All</button>
+      <button class="btn btn-primary btn-sm" onclick="spawnBurstOrders()">🚀 Burst 5 Orders</button>
+    </div>
+  </div>
+
+  <!-- ── LIVE ORDERS PANEL (from user side) ── -->
+  <div class="panel order-panel">
+    <div class="section-header">
+      <div class="section-title"><span class="icon">📡</span> Incoming Orders</div>
+      <small style="color:var(--muted);font-size:0.75rem;">Auto-assigned via distributed scheduler</small>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section-header">
+      <div class="section-title"><span class="icon">📋</span> Active Orders</div>
+    </div>
+
+    <div class="orders-list" id="orders-list">
+      <div class="empty-state">
+        <div class="emoji">🛵</div>
+        <p>Waiting for orders from users...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── WORKERS PANEL ── -->
+  <div class="panel workers-panel">
+    <div class="section-header">
+      <div class="section-title"><span class="icon">👷</span> Delivery Workers</div>
+      <small style="color:var(--muted);font-size:0.75rem;">Each = independent distributed node</small>
+    </div>
+    <div class="worker-cards" id="worker-cards"></div>
+  </div>
+
+  <!-- ── ACTIVITY LOG ── -->
+  <div class="panel log-panel">
+    <div class="section-header">
+      <div class="section-title"><span class="icon">📡</span> Live Activity Log</div>
+      <button class="btn btn-ghost btn-sm" onclick="clearLog()">Clear</button>
+    </div>
+    <div class="log-feed" id="log-feed">
+      <div class="log-item info">
+        <div class="log-msg">🚀 DeliverX Scheduler initialized</div>
+        <div class="log-time">System ready</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+  const RESTAURANTS = ["Biryani Blues","Pizza Hub","Burger Barn","Sushi Spot","Taco Town","Dosa Delight","Pasta Palace","Rolls & More"];
+  const FOOD_ICONS  = {"Biryani Blues":"🍛","Pizza Hub":"🍕","Burger Barn":"🍔","Sushi Spot":"🍱","Taco Town":"🌮","Dosa Delight":"🫓","Pasta Palace":"🍝","Rolls & More":"🌯","Chai & Snacks":"☕"};
+
+  let lastEventCount = 0;
+
+  // ── SIMULATE FAILURE ──
+  async function simulateFailure(workerId) {
+    await fetch(`/simulate_failure/${workerId}`, {method:'POST'});
+    showToast(`💀 Worker ${workerId} simulated failure!`);
+    refreshStatus();
+  }
+
+  // ── REVIVE ALL ──
+  async function reviveAll() {
+    await Promise.all([1,2,3].map(id => fetch(`/revive/${id}`, {method:'POST'})));
+    showToast('💚 All workers revived!');
+    refreshStatus();
+  }
+
+  // ── BURST ORDERS ──
+  async function spawnBurstOrders() {
+    for (let i=0; i<5; i++) {
+      await new Promise(r => setTimeout(r, 200));
+      await fetch('/order', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          restaurant: RESTAURANTS[Math.floor(Math.random()*RESTAURANTS.length)],
+          priority: ['HIGH','MEDIUM','LOW'][Math.floor(Math.random()*3)]
+        })
+      });
+    }
+    showToast('🚀 Burst of 5 orders placed!');
+    refreshStatus();
+  }
+
+  // ── COMPLETE ORDER ──
+  async function completeOrder(taskId) {
+    await fetch(`/complete/${taskId}`, {method:'POST'});
+    refreshStatus();
+  }
+
+  // ── CLEAR LOG ──
+  function clearLog() {
+    document.getElementById('log-feed').innerHTML = '';
+  }
+
+  // ── RENDER WORKERS ──
+  function renderWorkers(workers) {
+    const el = document.getElementById('worker-cards');
+    el.innerHTML = '';
+
+    Object.entries(workers).forEach(([wid, w]) => {
+      const isAlive  = w.alive;
+      const taskCount = (w.tasks || []).length;
+      const loadPct   = Math.min(100, taskCount * 25);
+
+      el.innerHTML += `
+        <div class="worker-card ${isAlive ? 'alive' : 'dead'}">
+          <div class="worker-header">
+            <div class="worker-avatar">${w.avatar}</div>
+            <div>
+              <div class="worker-name">${w.name}</div>
+              <div class="worker-zone">📍 ${w.zone}</div>
+            </div>
+            <div class="worker-status">
+              <div class="status-dot ${isAlive ? 'alive' : 'dead'}"></div>
+              ${isAlive ? 'Online' : 'OFFLINE'}
+            </div>
+          </div>
+
+          <div class="worker-metrics">
+            <div class="metric">
+              <div class="metric-value">${taskCount}</div>
+              <div class="metric-label">Active Tasks</div>
+            </div>
+            <div class="metric">
+              <div class="metric-value">${w.total_delivered}</div>
+              <div class="metric-label">Delivered</div>
+            </div>
+            <div class="metric">
+              <div class="metric-value">W${wid}</div>
+              <div class="metric-label">Node ID</div>
+            </div>
+          </div>
+
+          <div class="worker-load-bar">
+            <div class="worker-load-fill" style="width:${loadPct}%"></div>
+          </div>
+
+          <div class="worker-actions">
+            ${isAlive
+              ? `<button class="btn btn-danger btn-sm" onclick="simulateFailure(${wid})">💀 Simulate Failure</button>`
+              : `<button class="btn btn-success btn-sm" onclick="reviveWorker(${wid})">💚 Revive</button>`
+            }
+          </div>
+        </div>`;
+    });
+  }
+
+  async function reviveWorker(wid) {
+    await fetch(`/revive/${wid}`, {method:'POST'});
+    showToast(`💚 ${wid} revived!`);
+    refreshStatus();
+  }
+
+  // ── RENDER ORDERS ──
+  function renderOrders(tasks) {
+    const el = document.getElementById('orders-list');
+    if (!tasks || tasks.length === 0) {
+      el.innerHTML = `<div class="empty-state"><div class="emoji">📡</div><p>Waiting for orders from users...<br><small style="color:var(--muted)">Orders placed on user side appear here automatically</small></p></div>`;
+      return;
+    }
+
+    const reversed = [...tasks].reverse();
+    el.innerHTML = reversed.map(t => {
+      const icon = FOOD_ICONS[t.restaurant] || '🍽️';
+      const statusClass = t.status.replace(/[^a-zA-Z]/g,'').split(' ')[0];
+      return `
+        <div class="order-card">
+          <div class="order-restaurant-icon">${icon}</div>
+          <div class="order-info">
+            <div class="order-name">${t.restaurant}</div>
+            <div class="order-meta">#${t.id} · ${t.worker_name || 'Unassigned'} · ${t.created_at}</div>
+          </div>
+          <div class="order-right">
+            <span class="priority-badge priority-${t.priority}">${t.priority}</span>
+            <span class="status-badge status-${statusClass}">${t.status}</span>
+            ${t.status === 'Assigned' && t.worker_id
+              ? `<button class="btn btn-ghost btn-sm" onclick="completeOrder(${t.id})" style="font-size:0.7rem;padding:4px 10px;">✅ Done</button>`
+              : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── RENDER LOG ──
+  function renderLog(events) {
+    if (!events || events.length === lastEventCount) return;
+    lastEventCount = events.length;
+
+    const el = document.getElementById('log-feed');
+    el.innerHTML = events.map(e => `
+      <div class="log-item ${e.level}">
+        <div class="log-msg">${e.message}</div>
+        <div class="log-time">${e.time}</div>
+      </div>`).join('');
+  }
+
+  // ── REFRESH STATUS ──
+  async function refreshStatus() {
+    const res  = await fetch('/status');
+    const data = await res.json();
+
+    document.getElementById('stat-orders').textContent  = data.stats.total_orders;
+    document.getElementById('stat-workers').textContent = data.stats.active_workers + '/' + data.stats.total_workers;
+    document.getElementById('stat-pending').textContent = data.stats.pending;
+
+    renderWorkers(data.workers);
+    renderOrders(data.tasks);
+    renderLog(data.events);
+  }
+
+  // ── TOAST ──
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // ── AUTO REFRESH every 3s ──
+  refreshStatus();
+  setInterval(refreshStatus, 3000);
+</script>
+</body>
+</html>

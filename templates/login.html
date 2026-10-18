@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DeliverX — Login</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --red: #E23744; --orange: #FF6B35; --dark: #0F0F0F;
+      --surface: #1A1A1A; --surface2: #242424; --border: rgba(255,255,255,0.07);
+      --text: #F5F5F5; --muted: #888;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family:'DM Sans',sans-serif;
+      background: var(--dark); color: var(--text);
+      min-height:100vh; display:flex; align-items:center; justify-content:center;
+      position:relative; overflow:hidden;
+    }
+    /* animated background blobs */
+    .blob {
+      position:fixed; border-radius:50%; filter:blur(80px); opacity:0.15; pointer-events:none;
+      animation: float 8s ease-in-out infinite;
+    }
+    .blob1 { width:400px;height:400px; background:var(--red);   top:-100px; left:-100px; animation-delay:0s; }
+    .blob2 { width:300px;height:300px; background:var(--orange); bottom:-80px; right:-80px; animation-delay:3s; }
+    @keyframes float {
+      0%,100%{ transform:translateY(0) scale(1); }
+      50%     { transform:translateY(-30px) scale(1.05); }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 48px 44px;
+      width: 100%; max-width: 420px;
+      position:relative; z-index:1;
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+      animation: fadeUp 0.5s ease;
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(24px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    .logo {
+      font-family:'Syne',sans-serif; font-weight:800; font-size:2rem;
+      display:flex; align-items:center; gap:12px; margin-bottom:8px;
+    }
+    .logo-icon {
+      width:48px;height:48px; border-radius:14px;
+      background:linear-gradient(135deg,var(--red),var(--orange));
+      display:flex;align-items:center;justify-content:center; font-size:1.4rem;
+    }
+    .logo span { color:var(--red); }
+    .tagline { color:var(--muted); font-size:0.9rem; margin-bottom:36px; }
+
+    label { display:block; color:var(--muted); font-size:0.8rem; font-weight:500; margin-bottom:6px; letter-spacing:0.5px; text-transform:uppercase; }
+
+    input[type=text], input[type=password] {
+      width:100%; background:var(--surface2);
+      border:1px solid var(--border); border-radius:12px;
+      color:var(--text); padding:14px 16px;
+      font-family:'DM Sans',sans-serif; font-size:0.95rem;
+      outline:none; transition:border-color 0.2s;
+      margin-bottom:20px;
+    }
+    input:focus { border-color:var(--red); }
+
+    .btn-login {
+      width:100%; padding:15px;
+      background:linear-gradient(135deg,var(--red),var(--orange));
+      border:none; border-radius:12px;
+      color:white; font-family:'Syne',sans-serif;
+      font-weight:700; font-size:1rem;
+      cursor:pointer; transition:all 0.2s;
+      box-shadow:0 4px 20px rgba(226,55,68,0.3);
+      margin-top:4px;
+    }
+    .btn-login:hover { transform:translateY(-2px); box-shadow:0 8px 30px rgba(226,55,68,0.4); }
+    .btn-login:active { transform:translateY(0); }
+
+    .error-msg {
+      background:rgba(226,55,68,0.1); border:1px solid rgba(226,55,68,0.3);
+      border-radius:10px; padding:12px 16px;
+      color:var(--red); font-size:0.85rem;
+      margin-bottom:16px; display:none;
+    }
+
+    .hint {
+      text-align:center; margin-top:24px;
+      color:var(--muted); font-size:0.8rem;
+    }
+    .hint strong { color:var(--text); }
+
+    .divider { height:1px; background:var(--border); margin:24px 0; }
+
+    .admin-link {
+      display:block; text-align:center;
+      color:var(--muted); font-size:0.82rem;
+      text-decoration:none; transition:color 0.2s;
+    }
+    .admin-link:hover { color:var(--text); }
+  </style>
+</head>
+<body>
+  <div class="blob blob1"></div>
+  <div class="blob blob2"></div>
+
+  <div class="card">
+    <div class="logo">
+      <div class="logo-icon">🍔</div>
+      Deliver<span>X</span>
+    </div>
+    <p class="tagline">Distributed food delivery, powered by ML 🤖</p>
+
+    <div class="error-msg" id="error-msg"></div>
+
+    <label>Username</label>
+    <input type="text" id="username" placeholder="Enter your username" autocomplete="off"/>
+
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Enter your password"/>
+
+    <button class="btn-login" onclick="doLogin()" id="login-btn">Sign In →</button>
+
+    <div class="hint">
+      Try: <strong>mehek / 1234</strong> &nbsp;or&nbsp; <strong>demo / demo</strong>
+    </div>
+
+    <div class="divider"></div>
+    <a href="/admin" class="admin-link">🛠️ Open Admin / Scheduler Dashboard</a>
+  </div>
+
+  <script>
+    document.getElementById('password').addEventListener('keydown', e => {
+      if (e.key === 'Enter') doLogin();
+    });
+
+    async function doLogin() {
+      const btn      = document.getElementById('login-btn');
+      const errorEl  = document.getElementById('error-msg');
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!username || !password) {
+        showError('Please enter username and password.');
+        return;
+      }
+
+      btn.textContent = 'Signing in...';
+      btn.disabled    = true;
+
+      const res  = await fetch('/login', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({username, password})
+      });
+      const data = await res.json();
+
+      if (data.ok) {
+        btn.textContent = '✅ Welcome, ' + data.name + '!';
+        setTimeout(() => window.location.replace('/user'), 800);
+      } else {
+        showError(data.error || 'Login failed.');
+        btn.textContent = 'Sign In →';
+        btn.disabled    = false;
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
